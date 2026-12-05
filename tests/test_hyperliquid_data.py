@@ -11,7 +11,15 @@ from pydantic import JsonValue
 
 from league_api import HyperliquidClient
 from league_api.http import AuthenticationError
-from league_data.hyperliquid import HyperliquidSource, HyperliquidStore, sync_fills
+from league_data.hyperliquid import (
+    FillRow,
+    FillSyncStateRow,
+    HyperliquidSource,
+    HyperliquidStore,
+    MarketRow,
+    TraderRow,
+    sync_fills,
+)
 from league_data.hyperliquid.source import Fill, FillPage, Trader, TraderRole
 
 _WALLET = "0x" + "a" * 40
@@ -125,14 +133,33 @@ class HyperliquidDataTests(TestCase):
                 self.assertEqual(
                     db.execute("SELECT COUNT(*) FROM fills").fetchone(), (4,)
                 )
-                spot = db.execute(
-                    "SELECT symbol, base, quote FROM markets WHERE kind = 'spot'"
-                ).fetchone()
-                self.assertEqual(spot, ("@107", "HYPE", "USDC"))
-                fill = db.execute(
-                    "SELECT price, json_extract(payload_json, '$.vendorExtra'), length(payload_sha256) "
-                    "FROM fills WHERE tid = ?",
-                    (str(large_id),),
-                ).fetchone()
-                self.assertEqual(fill, ("12.30", "preserve me", 64))
+                db.row_factory = sqlite3.Row
+                spot = MarketRow.from_row(
+                    db.execute("SELECT * FROM markets WHERE kind = 'spot'").fetchone()
+                )
+                self.assertEqual(
+                    (spot.symbol, spot.base, spot.quote), ("@107", "HYPE", "USDC")
+                )
+                trader = TraderRow.from_row(
+                    db.execute("SELECT * FROM traders").fetchone()
+                )
+                self.assertEqual((trader.wallet, trader.role), (_WALLET, "user"))
+                fill = FillRow.from_row(
+                    db.execute(
+                        "SELECT * FROM fills WHERE tid = ?", (str(large_id),)
+                    ).fetchone()
+                )
+                self.assertEqual(
+                    (fill.tid, fill.price, len(fill.payload_sha256)),
+                    (str(large_id), "12.30", 64),
+                )
+                self.assertEqual(
+                    json.loads(fill.payload_json)["vendorExtra"], "preserve me"
+                )
+                checkpoint = FillSyncStateRow.from_row(
+                    db.execute("SELECT * FROM fill_sync_state").fetchone()
+                )
+                self.assertEqual(
+                    (checkpoint.wallet, checkpoint.next_start_ms), (_WALLET, 20)
+                )
         self.assertEqual(starts, [10, 11, 11, 20])

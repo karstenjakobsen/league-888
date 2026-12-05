@@ -1,0 +1,14 @@
+[project]
+name = "league-888"
+version = "0.1.0"
+requires-python = "==3.14.*"
+dependencies = ["httpx>=0.28.1", "pydantic>=2.12"]
+
+[dependency-groups]
+dev = ["basedpyright", "ruff"]
+
+[tool.basedpyright]
+include = ["league_api", "league_data", "tests"]
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"

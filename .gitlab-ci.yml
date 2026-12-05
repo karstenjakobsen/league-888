@@ -1,0 +1,6 @@
+image: python:3.14
+
+check:
+  script:
+    - python -m pip install uv==0.12.5
+    - make setup check
